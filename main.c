@@ -2,9 +2,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <signal.h>
+#include <pthread.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <arpa/inet.h>
+
+#include "proxy.h"
 
 #define DEFAULT_PORT 80
 #define MAX_PORT 65535
@@ -19,6 +22,8 @@ int main(int argc, char *argv[]) {
             return 1;
         }
     }
+
+    signal(SIGPIPE, SIG_IGN);
 
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
@@ -54,19 +59,27 @@ int main(int argc, char *argv[]) {
     printf("listening on port %d\n", port);
 
     while (1) {
-        struct sockaddr_in client_addr;
-        socklen_t len = sizeof(client_addr);
-        int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &len);
+        int client_fd = accept(server_fd, NULL, NULL);
         if (client_fd < 0) {
             perror("accept");
             continue;
         }
 
-        char ip[INET_ADDRSTRLEN];
-        inet_ntop(AF_INET, &client_addr.sin_addr, ip, sizeof(ip));
-        printf("client connected: %s:%d\n", ip, ntohs(client_addr.sin_port));
+        int *pfd = malloc(sizeof(int));
+        if (pfd == NULL) {
+            close(client_fd);
+            continue;
+        }
+        *pfd = client_fd;
 
-        close(client_fd);
+        pthread_t tid;
+        if (pthread_create(&tid, NULL, client_thread, pfd) != 0) {
+            perror("pthread_create");
+            free(pfd);
+            close(client_fd);
+            continue;
+        }
+        pthread_detach(tid);
     }
 
     close(server_fd);
