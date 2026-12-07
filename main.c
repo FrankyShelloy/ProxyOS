@@ -8,6 +8,7 @@
 #include <netinet/in.h>
 
 #include "proxy.h"
+#include "cache.h"
 
 #define DEFAULT_PORT 80
 #define MAX_PORT 65535
@@ -24,6 +25,11 @@ int main(int argc, char *argv[]) {
     }
 
     signal(SIGPIPE, SIG_IGN);
+
+    if (cache_init() < 0) {
+        fprintf(stderr, "cache_init failed\n");
+        return 1;
+    }
 
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
