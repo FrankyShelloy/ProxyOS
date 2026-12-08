@@ -107,9 +107,28 @@ void cache_retain(cache_entry_t *entry) {
 }
 
 void cache_release(cache_entry_t *entry) {
+    pthread_mutex_lock(&cache_mutex);
     pthread_mutex_lock(&entry->mutex);
+
     entry->refcount--;
+    int flag_free = (entry->refcount == 0 && entry->flag_error);
+    if (flag_free) {
+        cache_entry_t **pp = &cache_head;
+        while (*pp != NULL) {
+            if (*pp == entry) {
+                *pp = entry->next;
+                break;
+            }
+            pp = &(*pp)->next;
+        }
+    }
+
     pthread_mutex_unlock(&entry->mutex);
+    pthread_mutex_unlock(&cache_mutex);
+
+    if (flag_free) {
+        free_entry(entry);
+    }
 }
 
 int cache_append(cache_entry_t *entry, const char *buf, size_t len) {
